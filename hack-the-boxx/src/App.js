@@ -17,9 +17,11 @@ function App() {
 
   async function handleSignOut() {
     try {
-      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-    } finally {
+      const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      if (!response.ok) throw new Error('Sign out request failed.');
       setAuthUser(null);
+    } catch (error) {
+      setSystemMessage('[ERROR] Sign out failed. Check the connection and try again.');
     }
   }
 
