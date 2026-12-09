@@ -1,6 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react';
+import AuthScreen from './AuthScreen';
 
 function App() {
+  const [authUser, setAuthUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/auth/me', { credentials: 'same-origin' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (!cancelled) setAuthUser(data ? data.user : null); })
+      .catch(() => { if (!cancelled) setAuthUser(null); })
+      .finally(() => { if (!cancelled) setAuthChecking(false); });
+    return () => { cancelled = true; };
+  }, []);
+
+  async function handleSignOut() {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } finally {
+      setAuthUser(null);
+    }
+  }
+
   // --- APPLICATION STATE ENGINE ---
   const [machines, setMachines] = useState([
     { id: 1, name: 'LegacyOS', ip: '192.168.1.15', difficulty: 'Easy', points: 20, os: 'Windows', status: 'Stopped', realFlag: 'HTB{ms08_067_is_classic}', desc: 'Outdated Windows server running vulnerable SMB services.' },
@@ -132,6 +154,11 @@ function App() {
     progressPipe: { height: '8px', borderRadius: '4px', backgroundColor: '#1e293b', overflow: 'hidden', display: 'flex' }
   };
 
+  if (authChecking) {
+    return <div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#02040a', color: '#00ffcc', fontFamily: 'monospace' }}>Checking session…</div>;
+  }
+  if (!authUser) return <AuthScreen onAuthenticated={setAuthUser} />;
+
   return (
     <div style={styles.wrapper}>
       {/* HEADER BANNER NAVIGATION */}
@@ -145,8 +172,12 @@ function App() {
             <div key={tab} onClick={() => setActiveTab(tab)} style={{ ...styles.tabElement, ...(activeTab === tab ? styles.tabActive : {}) }}>{tab}</div>
           ))}
         </div>
-        <div style={{ fontSize: '12px', color: '#00ffcc', fontFamily: 'monospace', border: '1px solid #00ffcc', padding: '4px 10px', borderRadius: '4px', background: 'rgba(0,255,204,0.05)' }}>
-          SCORE: {userPoints} PTS
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <span style={{ fontSize: '12px', color: '#00ffcc', fontFamily: 'monospace', border: '1px solid #00ffcc', padding: '4px 10px', borderRadius: '4px', background: 'rgba(0,255,204,0.05)' }}>
+            SCORE: {userPoints} PTS
+          </span>
+          <span style={{ color: '#94a3b8', fontSize: '12px' }}>{authUser.email}</span>
+          <button type="button" onClick={handleSignOut} style={{ color: '#fca5a5', background: 'transparent', border: '1px solid #7f1d1d', borderRadius: '4px', padding: '4px 8px', cursor: 'pointer', fontSize: '11px' }}>Sign out</button>
         </div>
       </nav>
 
