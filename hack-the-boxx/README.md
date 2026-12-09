@@ -1,74 +1,59 @@
-# Getting Started with Create React App
+# Hack the Boxx
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+A responsive cyber range with a React workspace, an Express API, and per-account challenge progress. Lab tools and cloud/security telemetry are simulations; they do not execute commands or connect to external providers.
 
-## Authentication
+## Requirements
 
-The app includes email registration and sign-in backed by an Express API. Passwords are bcrypt-hashed; the browser receives only an HTTP-only session cookie. See [server/README.md](server/README.md) for API details and setup. Run the API from `server/` and the React app from this project directory; the development proxy forwards `/api` requests to port 4000.
+- Node.js 22.12 or newer
+- npm
 
-## Available Scripts
+## Start locally
 
-In the project directory, you can run:
+In one terminal:
 
-### `npm start`
+```powershell
+cd server
+npm install
+Copy-Item .env.example .env
+# Set SESSION_SECRET in .env to a unique random value of at least 32 characters.
+npm start
+```
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+In another terminal, from the project directory:
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+```powershell
+npm install
+npm start
+```
 
-### `npm test`
+Vite runs the client on port 5173 and proxies `/api` to the API on port 4000. The server loads `server/.env` and creates its SQLite database under `server/data/`.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Features
 
-### `npm run build`
+- Account creation, sign-in, persistent HTTP-only sessions, and sign-out.
+- Searchable, difficulty-filtered labs with per-user start/stop state.
+- Server-validated flags, one-time point awards, and progress that survives sign-out and sign-in.
+- Workspace sections for reports, the tool library, alerts, networking, coding, cloud, database, and compliance.
+- Tool-library actions stage commands in the safe simulation terminal. The file browser and terminal use local demo data only.
+- Progress CSV export and responsive, keyboard-operable section navigation.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## Checks
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+```powershell
+npm test
+npm run build
+cd server
+npm test
+```
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+## API
 
-### `npm run eject`
+- `GET /api/health`
+- `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout`
+- `GET /api/challenges`, `POST /api/challenges/:id/status`, `POST /api/challenges/:id/submit`
+- `GET /api/profile/summary`
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+For production, serve the UI and API on one site or proxy `/api` through a same-origin TLS endpoint. Set `NODE_ENV=production`, a private session secret, `APP_ORIGIN`, and `TRUST_PROXY` only when the app is behind a trusted TLS-terminating proxy. Persist and back up the SQLite file privately. See [server/README.md](server/README.md) for details.
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+External cloud, database, security feed, and branch-site integrations still need service URLs and access details. The current telemetry panels are clearly marked as sample data.
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
