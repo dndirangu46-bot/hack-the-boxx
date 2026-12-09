@@ -3,6 +3,7 @@ const path = require('path');
 const express = require('express');
 const crypto = require('crypto');
 const session = require('express-session');
+const { rateLimit } = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const Database = require('better-sqlite3');
 
@@ -95,7 +96,16 @@ class SQLiteSessionStore extends session.Store {
 }
 
 const store = new SQLiteSessionStore(db);
+const authRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many authentication attempts. Try again later.' },
+});
 app.use(express.json({ limit: '10kb' }));
+app.use('/api/auth/login', authRateLimit);
+app.use('/api/auth/register', authRateLimit);
 
 // Accept unsafe requests only from the configured app origin (or this host).
 app.use('/api/auth', (req, res, next) => {
