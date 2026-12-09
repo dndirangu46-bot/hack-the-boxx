@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
+const crypto = require('crypto');
 const session = require('express-session');
 const bcrypt = require('bcryptjs');
 const Database = require('better-sqlite3');
@@ -127,7 +128,7 @@ const insertUser = db.prepare('INSERT INTO users (email, password_hash) VALUES (
 
 function passwordDigest(password) {
   // SHA-256 pre-hashing keeps long UTF-8 passwords within bcrypt's 72-byte input limit.
-  return require('crypto').createHash('sha256').update('hack-the-boxx-auth\\0').update(password, 'utf8').digest('hex');
+  return crypto.createHash('sha256').update('hack-the-boxx-auth:').update(password, 'utf8').digest('hex');
 }
 
 function publicUser(user) {
