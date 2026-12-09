@@ -2,6 +2,10 @@
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 
+## Authentication
+
+The app includes email registration and sign-in backed by an Express API. Passwords are bcrypt-hashed; the browser receives only an HTTP-only session cookie. See [server/README.md](server/README.md) for API details and setup. Run the API from `server/` and the React app from this project directory; the development proxy forwards `/api` requests to port 4000.
+
 ## Available Scripts
 
 In the project directory, you can run:
