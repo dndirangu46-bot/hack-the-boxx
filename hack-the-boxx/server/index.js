@@ -1,4 +1,3 @@
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
@@ -126,6 +125,11 @@ const findUserById = db.prepare('SELECT id, email FROM users WHERE id = ?');
 const findUserByEmail = db.prepare('SELECT id, email, password_hash FROM users WHERE email = ? COLLATE NOCASE');
 const insertUser = db.prepare('INSERT INTO users (email, password_hash) VALUES (?, ?)');
 
+function passwordDigest(password) {
+  // SHA-256 pre-hashing keeps long UTF-8 passwords within bcrypt's 72-byte input limit.
+  return require('crypto').createHash('sha256').update('hack-the-boxx-auth\\0').update(password, 'utf8').digest('hex');
+}
+
 function publicUser(user) {
   return { id: user.id, email: user.email };
 }
@@ -153,7 +157,7 @@ app.post('/api/auth/register', async (req, res, next) => {
       return res.status(400).json({ error: 'Password must be between 12 and 128 characters.' });
     }
 
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await bcrypt.hash(passwordDigest(password), 12);
     let result;
     try {
       result = insertUser.run(email, passwordHash);
@@ -178,7 +182,7 @@ app.post('/api/auth/login', async (req, res, next) => {
     const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body.password === 'string' ? req.body.password : '';
     const user = findUserByEmail.get(email);
-    const valid = user && password.length <= 128 && await bcrypt.compare(password, user.password_hash);
+    const valid = user && password.length <= 128 && await bcrypt.compare(passwordDigest(password), user.password_hash);
     if (!valid) return res.status(401).json({ error: 'Email or password is incorrect.' });
 
     await regenerateSession(req);
@@ -228,10 +232,8 @@ const server = app.listen(port, () => {
 
 function shutdown() {
   server.close(() => {
-    store.close(() => {
-      db.close();
-      process.exit(0);
-    });
+    db.close();
+    process.exit(0);
   });
 }
 process.on('SIGINT', shutdown);
