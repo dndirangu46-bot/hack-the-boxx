@@ -6,6 +6,7 @@ const session = require('express-session');
 const { rateLimit } = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const Database = require('better-sqlite3');
+require('dotenv').config();
 
 const app = express();
 const isProduction = process.env.NODE_ENV === 'production';
@@ -104,11 +105,12 @@ const authRateLimit = rateLimit({
   message: { error: 'Too many authentication attempts. Try again later.' },
 });
 app.use(express.json({ limit: '10kb' }));
+app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth/login', authRateLimit);
 app.use('/api/auth/register', authRateLimit);
 
 // Accept unsafe requests only from the configured app origin (or this host).
-app.use('/api/auth', (req, res, next) => {
+app.use('/api', (req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
   const origin = req.get('origin');
   if (!origin) return next();
@@ -135,6 +137,42 @@ app.use(session({
 const findUserById = db.prepare('SELECT id, email FROM users WHERE id = ?');
 const findUserByEmail = db.prepare('SELECT id, email, password_hash FROM users WHERE email = ? COLLATE NOCASE');
 const insertUser = db.prepare('INSERT INTO users (email, password_hash) VALUES (?, ?)');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS challenge_status (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    challenge_id INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('Running', 'Stopped')),
+    PRIMARY KEY (user_id, challenge_id)
+  );
+  CREATE TABLE IF NOT EXISTS user_progress (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    challenge_id INTEGER NOT NULL,
+    points INTEGER NOT NULL,
+    captured_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, challenge_id)
+  );
+`);
+
+const challenges = [
+  { id: 1, name: 'LegacyOS', ip: '192.168.1.15', difficulty: 'Easy', points: 20, os: 'Windows', defaultStatus: 'Stopped', realFlag: 'HTB{ms08_067_is_classic}', desc: 'Outdated Windows server running vulnerable SMB services.' },
+  { id: 2, name: 'InjectPHP', ip: '192.168.1.10', difficulty: 'Medium', points: 40, os: 'Linux', defaultStatus: 'Running', realFlag: 'HTB{rce_via_user_agent_header}', desc: 'Production web stack demonstrating a broken input filter on user-agent headers.' },
+  { id: 3, name: 'CapLog', ip: '192.168.1.89', difficulty: 'Hard', points: 80, os: 'Linux', defaultStatus: 'Stopped', realFlag: 'HTB{log4j_unauthenticated_root}', desc: 'Java logging platform vulnerable to unauthenticated lookups.' },
+];
+
+function requireAuth(req, res, next) {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not signed in.' });
+  next();
+}
+
+function userChallenges(userId) {
+  const statuses = new Map(db.prepare('SELECT challenge_id, status FROM challenge_status WHERE user_id = ?').all(userId).map(row => [row.challenge_id, row.status]));
+  const captures = new Set(db.prepare('SELECT challenge_id FROM user_progress WHERE user_id = ?').all(userId).map(row => row.challenge_id));
+  return challenges.map(({ realFlag, defaultStatus, ...challenge }) => ({
+    ...challenge,
+    status: statuses.get(challenge.id) || defaultStatus,
+    captured: captures.has(challenge.id),
+  }));
+}
 
 function passwordDigest(password) {
   // SHA-256 pre-hashing keeps long UTF-8 passwords within bcrypt's 72-byte input limit.
@@ -143,6 +181,10 @@ function passwordDigest(password) {
 
 function publicUser(user) {
   return { id: user.id, email: user.email };
+}
+
+function requestBody(req) {
+  return req.body && typeof req.body === 'object' ? req.body : {};
 }
 
 function regenerateSession(req) {
@@ -159,8 +201,9 @@ function saveSession(req) {
 
 app.post('/api/auth/register', async (req, res, next) => {
   try {
-    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    const body = requestBody(req);
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Enter a valid email address.' });
     }
@@ -190,8 +233,9 @@ app.post('/api/auth/register', async (req, res, next) => {
 
 app.post('/api/auth/login', async (req, res, next) => {
   try {
-    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    const body = requestBody(req);
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
     const user = findUserByEmail.get(email);
     const valid = user && password.length <= 128 && await bcrypt.compare(passwordDigest(password), user.password_hash);
     if (!valid) return res.status(401).json({ error: 'Email or password is incorrect.' });
@@ -227,6 +271,49 @@ app.post('/api/auth/logout', (req, res) => {
   });
 });
 
+app.get('/api/challenges', requireAuth, (req, res) => {
+  res.json({ challenges: userChallenges(req.session.userId) });
+});
+
+app.post('/api/challenges/:id/status', requireAuth, (req, res) => {
+  const challengeId = Number(req.params.id);
+  const challenge = challenges.find(item => item.id === challengeId);
+  const status = requestBody(req).status;
+  if (!challenge || !['Running', 'Stopped'].includes(status)) {
+    return res.status(400).json({ error: 'Choose a valid challenge and status.' });
+  }
+  db.prepare(`
+    INSERT INTO challenge_status (user_id, challenge_id, status) VALUES (?, ?, ?)
+    ON CONFLICT(user_id, challenge_id) DO UPDATE SET status = excluded.status
+  `).run(req.session.userId, challengeId, status);
+  res.json({ challenge: userChallenges(req.session.userId).find(item => item.id === challengeId) });
+});
+
+app.post('/api/challenges/:id/submit', requireAuth, (req, res) => {
+  const challengeId = Number(req.params.id);
+  const challenge = challenges.find(item => item.id === challengeId);
+  if (!challenge) return res.status(404).json({ error: 'Challenge not found.' });
+  const userId = req.session.userId;
+  const status = db.prepare('SELECT status FROM challenge_status WHERE user_id = ? AND challenge_id = ?').get(userId, challengeId)?.status || challenge.defaultStatus;
+  if (status !== 'Running') return res.status(409).json({ error: 'Start the challenge before submitting a flag.' });
+  if (db.prepare('SELECT 1 FROM user_progress WHERE user_id = ? AND challenge_id = ?').get(userId, challengeId)) {
+    return res.status(409).json({ error: 'This challenge is already captured.' });
+  }
+  const flag = requestBody(req).flag;
+  const guess = typeof flag === 'string' ? flag.trim() : '';
+  if (guess !== challenge.realFlag) return res.status(422).json({ error: 'Flag did not match.' });
+
+  db.prepare('INSERT INTO user_progress (user_id, challenge_id, points) VALUES (?, ?, ?)').run(userId, challengeId, challenge.points);
+  const points = db.prepare('SELECT COALESCE(SUM(points), 0) AS points FROM user_progress WHERE user_id = ?').get(userId).points;
+  res.json({ captured: true, challengeId, awarded: challenge.points, points });
+});
+
+app.get('/api/profile/summary', requireAuth, (req, res) => {
+  const captures = db.prepare('SELECT challenge_id, points, captured_at FROM user_progress WHERE user_id = ? ORDER BY captured_at ASC').all(req.session.userId);
+  const points = captures.reduce((sum, item) => sum + item.points, 0);
+  res.json({ points, captures });
+});
+
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   if (error instanceof SyntaxError && error.status === 400 && 'body' in error) {
@@ -249,3 +336,4 @@ function shutdown() {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
