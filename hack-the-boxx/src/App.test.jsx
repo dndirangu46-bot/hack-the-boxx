@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
-import AuthScreen from './AuthScreen';
+import AuthScreen from './AuthScreen.jsx';
 
 const challengeFixture = [
   { id: 1, name: 'LegacyOS', ip: '192.168.1.15', difficulty: 'Easy', points: 20, os: 'Windows', status: 'Stopped', captured: false, desc: 'Legacy target' },

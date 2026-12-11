@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 const panelStyle = {
   width: 'min(420px, 100%)',
